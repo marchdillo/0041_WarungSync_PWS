@@ -1,0 +1,601 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "WarungSync PWS REST API",
+    "version": "1.0.0",
+    "description": "Backend REST API Manajemen Stok, Supplier, Transaksi UMKM, Laporan CSV/PDF, dan Asisten Chatbot AI WarungSync (Node.js, Express.js, PostgreSQL, Sequelize)."
+  },
+  "servers": [
+    {
+      "url": "/api",
+      "description": "Relative API Base URL (Localhost & Vercel)"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "StandardResponse": {
+        "type": "object",
+        "properties": {
+          "success": { "type": "boolean", "example": true },
+          "message": { "type": "string", "example": "Berhasil" },
+          "data": { "nullable": true }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "success": { "type": "boolean", "example": false },
+          "message": { "type": "string", "example": "Terjadi kesalahan" },
+          "data": { "nullable": true, "example": null }
+        }
+      },
+      "RegisterRequest": {
+        "type": "object",
+        "required": ["full_name", "username", "email", "password", "confirm_password"],
+        "properties": {
+          "full_name": { "type": "string", "example": "Budi Santoso" },
+          "username": { "type": "string", "example": "budi_pemilik" },
+          "email": { "type": "string", "format": "email", "example": "budi@warungsync.id" },
+          "password": { "type": "string", "minLength": 8, "example": "Rahasia123" },
+          "confirm_password": { "type": "string", "minLength": 8, "example": "Rahasia123" }
+        }
+      },
+      "LoginRequest": {
+        "type": "object",
+        "required": ["username", "password"],
+        "properties": {
+          "username": { "type": "string", "example": "budi_pemilik" },
+          "password": { "type": "string", "example": "Rahasia123!" }
+        }
+      },
+      "RefreshRequest": {
+        "type": "object",
+        "required": ["refreshToken"],
+        "properties": {
+          "refreshToken": { "type": "string" }
+        }
+      },
+      "UserCreateRequest": {
+        "type": "object",
+        "required": ["full_name", "username", "email", "password"],
+        "properties": {
+          "full_name": { "type": "string", "example": "Siti Kasir" },
+          "username": { "type": "string", "example": "siti_kasir" },
+          "email": { "type": "string", "format": "email", "example": "siti@warungsync.id" },
+          "password": { "type": "string", "minLength": 8, "example": "Kasir123!" }
+        }
+      },
+      "UserUpdateRequest": {
+        "type": "object",
+        "properties": {
+          "full_name": { "type": "string" },
+          "email": { "type": "string", "format": "email" },
+          "password": { "type": "string", "minLength": 8 }
+        }
+      },
+      "CategoryRequest": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": { "type": "string", "example": "Sembako" },
+          "description": { "type": "string", "example": "Kebutuhan pokok harian" }
+        }
+      },
+      "SupplierRequest": {
+        "type": "object",
+        "required": ["name", "phone_number"],
+        "properties": {
+          "name": { "type": "string", "example": "PT Sumber Makmur" },
+          "phone_number": { "type": "string", "example": "081234567890" },
+          "address": { "type": "string", "example": "Jl. Pasar Baru No. 12" },
+          "notes": { "type": "string", "example": "Pengiriman setiap Selasa" }
+        }
+      },
+      "ProductRequest": {
+        "type": "object",
+        "required": ["category_id", "sku_code", "name", "unit", "buy_price", "sell_price", "stock_qty", "min_stock"],
+        "properties": {
+          "category_id": { "type": "integer", "example": 1 },
+          "supplier_id": { "type": "integer", "nullable": true, "example": 1 },
+          "sku_code": { "type": "string", "example": "BRS-5KG" },
+          "name": { "type": "string", "example": "Beras Premium 5kg" },
+          "unit": { "type": "string", "enum": ["pcs", "dus", "kg", "liter"], "example": "pcs" },
+          "buy_price": { "type": "number", "example": 65000 },
+          "sell_price": { "type": "number", "example": 72000 },
+          "stock_qty": { "type": "integer", "example": 20 },
+          "min_stock": { "type": "integer", "example": 5 }
+        }
+      },
+      "TransactionCreateRequest": {
+        "type": "object",
+        "required": ["product_id", "quantity"],
+        "properties": {
+          "product_id": { "type": "integer", "example": 1 },
+          "quantity": { "type": "integer", "minimum": 1, "example": 3 },
+          "transaction_type": { "type": "string", "enum": ["IN", "OUT"], "example": "OUT" },
+          "supplier_id": { "type": "integer", "nullable": true, "example": 1 },
+          "unit_price": { "type": "number", "nullable": true, "example": 65000 },
+          "notes": { "type": "string", "example": "Penjualan tunai" }
+        }
+      },
+      "TransactionNotesRequest": {
+        "type": "object",
+        "required": ["notes"],
+        "properties": {
+          "notes": { "type": "string", "example": "Catatan diperbarui oleh pemilik" }
+        }
+      },
+      "ChatbotAskRequest": {
+        "type": "object",
+        "required": ["message"],
+        "properties": {
+          "message": { "type": "string", "example": "Produk apa saja yang stoknya menipis dan perlu segera restock?" },
+          "history": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "role": { "type": "string", "enum": ["user", "assistant"] },
+                "content": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": ["System"],
+        "summary": "Cek status server dan koneksi database",
+        "responses": {
+          "200": { "description": "Server dan database terhubung" },
+          "500": { "description": "Database terputus" }
+        }
+      }
+    },
+    "/auth/register": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Registrasi akun PEMILIK baru",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/RegisterRequest" } }
+          }
+        },
+        "responses": {
+          "201": { "description": "Registrasi berhasil, mengembalikan user, accessToken, refreshToken" },
+          "400": { "description": "Validasi input gagal" },
+          "409": { "description": "Username atau email sudah terdaftar" }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Login pengguna (PEMILIK / KASIR)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/LoginRequest" } }
+          }
+        },
+        "responses": {
+          "200": { "description": "Login berhasil" },
+          "400": { "description": "Input tidak valid" },
+          "401": { "description": "Kredensial salah" },
+          "403": { "description": "Akun terkunci sementara" }
+        }
+      }
+    },
+    "/auth/refresh": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Perbarui Access Token menggunakan Refresh Token",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/RefreshRequest" } }
+          }
+        },
+        "responses": {
+          "200": { "description": "Access Token baru berhasil dibuat" },
+          "401": { "description": "Refresh Token tidak valid atau kedaluwarsa" }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Logout dan cabut Refresh Token",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/RefreshRequest" } }
+          }
+        },
+        "responses": {
+          "200": { "description": "Logout berhasil" },
+          "401": { "description": "Token tidak valid" }
+        }
+      }
+    },
+    "/auth/me": {
+      "get": {
+        "tags": ["Authentication"],
+        "summary": "Ambil profil pengguna yang sedang login",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Profil pengguna" },
+          "401": { "description": "Unauthorized" }
+        }
+      }
+    },
+    "/users": {
+      "get": {
+        "tags": ["Users (Kasir)"],
+        "summary": "Daftar dan cari akun kasir (khusus PEMILIK)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "search", "in": "query", "schema": { "type": "string" }, "description": "Cari berdasarkan nama atau username" }
+        ],
+        "responses": {
+          "200": { "description": "Daftar kasir" },
+          "401": { "description": "Unauthorized" },
+          "403": { "description": "Forbidden (bukan PEMILIK)" }
+        }
+      },
+      "post": {
+        "tags": ["Users (Kasir)"],
+        "summary": "Tambah akun kasir baru (khusus PEMILIK)",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/UserCreateRequest" } }
+          }
+        },
+        "responses": {
+          "201": { "description": "Kasir berhasil dibuat" },
+          "400": { "description": "Validasi gagal" },
+          "409": { "description": "Username/email sudah ada" }
+        }
+      }
+    },
+    "/users/{id}": {
+      "get": {
+        "tags": ["Users (Kasir)"],
+        "summary": "Detail akun kasir (khusus PEMILIK)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "responses": {
+          "200": { "description": "Detail kasir" },
+          "404": { "description": "Tidak ditemukan" }
+        }
+      },
+      "put": {
+        "tags": ["Users (Kasir)"],
+        "summary": "Update akun kasir (khusus PEMILIK)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/UserUpdateRequest" } }
+          }
+        },
+        "responses": {
+          "200": { "description": "Berhasil diperbarui" },
+          "404": { "description": "Tidak ditemukan" }
+        }
+      },
+      "delete": {
+        "tags": ["Users (Kasir)"],
+        "summary": "Hapus akun kasir (khusus PEMILIK)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "responses": {
+          "200": { "description": "Berhasil dihapus" },
+          "409": { "description": "Memiliki riwayat transaksi" }
+        }
+      }
+    },
+    "/categories": {
+      "get": {
+        "tags": ["Categories"],
+        "summary": "Daftar dan cari kategori",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "search", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": { "200": { "description": "Daftar kategori" } }
+      },
+      "post": {
+        "tags": ["Categories"],
+        "summary": "Tambah kategori (khusus PEMILIK)",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CategoryRequest" } } }
+        },
+        "responses": { "201": { "description": "Kategori dibuat" } }
+      }
+    },
+    "/categories/{id}": {
+      "get": {
+        "tags": ["Categories"],
+        "summary": "Detail kategori",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "responses": { "200": { "description": "Detail kategori" }, "404": { "description": "Tidak ditemukan" } }
+      },
+      "put": {
+        "tags": ["Categories"],
+        "summary": "Update kategori (khusus PEMILIK)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CategoryRequest" } } }
+        },
+        "responses": { "200": { "description": "Kategori diperbarui" } }
+      },
+      "delete": {
+        "tags": ["Categories"],
+        "summary": "Hapus kategori (khusus PEMILIK)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "responses": { "200": { "description": "Kategori dihapus" }, "409": { "description": "Masih digunakan produk" } }
+      }
+    },
+    "/suppliers": {
+      "get": {
+        "tags": ["Suppliers"],
+        "summary": "Daftar dan cari supplier",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "search", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": { "200": { "description": "Daftar supplier" } }
+      },
+      "post": {
+        "tags": ["Suppliers"],
+        "summary": "Tambah supplier (khusus PEMILIK)",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SupplierRequest" } } }
+        },
+        "responses": { "201": { "description": "Supplier dibuat" } }
+      }
+    },
+    "/suppliers/{id}": {
+      "get": {
+        "tags": ["Suppliers"],
+        "summary": "Detail supplier (khusus PEMILIK)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "responses": { "200": { "description": "Detail supplier" }, "404": { "description": "Tidak ditemukan" } }
+      },
+      "put": {
+        "tags": ["Suppliers"],
+        "summary": "Update supplier (khusus PEMILIK)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SupplierRequest" } } }
+        },
+        "responses": { "200": { "description": "Supplier diperbarui" } }
+      },
+      "delete": {
+        "tags": ["Suppliers"],
+        "summary": "Hapus supplier (khusus PEMILIK)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "responses": { "200": { "description": "Supplier dihapus" }, "409": { "description": "Masih terkait produk/transaksi" } }
+      }
+    },
+    "/products": {
+      "get": {
+        "tags": ["Products"],
+        "summary": "Daftar dan cari produk",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "search", "in": "query", "schema": { "type": "string" } },
+          { "name": "category_id", "in": "query", "schema": { "type": "integer" } },
+          { "name": "supplier_id", "in": "query", "schema": { "type": "integer" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer" } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer" } }
+        ],
+        "responses": { "200": { "description": "Daftar produk" } }
+      },
+      "post": {
+        "tags": ["Products"],
+        "summary": "Tambah produk (khusus PEMILIK)",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ProductRequest" } } }
+        },
+        "responses": { "201": { "description": "Produk dibuat" }, "409": { "description": "SKU sudah ada" } }
+      }
+    },
+    "/products/low-stock": {
+      "get": {
+        "tags": ["Products"],
+        "summary": "Daftar produk dengan stok menipis (stock_qty <= min_stock)",
+        "security": [{ "bearerAuth": [] }],
+        "responses": { "200": { "description": "Daftar produk stok menipis" } }
+      }
+    },
+    "/products/{id}": {
+      "get": {
+        "tags": ["Products"],
+        "summary": "Detail produk",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "responses": { "200": { "description": "Detail produk" }, "404": { "description": "Tidak ditemukan" } }
+      },
+      "put": {
+        "tags": ["Products"],
+        "summary": "Update produk (khusus PEMILIK)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ProductRequest" } } }
+        },
+        "responses": { "200": { "description": "Produk diperbarui" } }
+      },
+      "delete": {
+        "tags": ["Products"],
+        "summary": "Hapus produk (khusus PEMILIK)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "responses": { "200": { "description": "Produk dihapus" }, "409": { "description": "Memiliki riwayat transaksi" } }
+      }
+    },
+    "/transactions": {
+      "get": {
+        "tags": ["Stock Transactions"],
+        "summary": "Riwayat dan pencarian transaksi stok",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "search", "in": "query", "schema": { "type": "string" } },
+          { "name": "transaction_type", "in": "query", "schema": { "type": "string", "enum": ["IN", "OUT"] } },
+          { "name": "start_date", "in": "query", "schema": { "type": "string", "format": "date" } },
+          { "name": "end_date", "in": "query", "schema": { "type": "string", "format": "date" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer" } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer" } }
+        ],
+        "responses": { "200": { "description": "Daftar transaksi" } }
+      },
+      "post": {
+        "tags": ["Stock Transactions"],
+        "summary": "Catat transaksi stok IN/OUT secara atomik",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TransactionCreateRequest" } } }
+        },
+        "responses": { "201": { "description": "Transaksi dicatat & stok diperbarui" }, "400": { "description": "Stok tidak cukup" } }
+      }
+    },
+    "/transactions/{id}": {
+      "get": {
+        "tags": ["Stock Transactions"],
+        "summary": "Detail transaksi stok",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "responses": { "200": { "description": "Detail transaksi" }, "404": { "description": "Tidak ditemukan" } }
+      },
+      "put": {
+        "tags": ["Stock Transactions"],
+        "summary": "Ubah catatan transaksi (khusus PEMILIK)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TransactionNotesRequest" } } }
+        },
+        "responses": { "200": { "description": "Catatan diperbarui" } }
+      },
+      "delete": {
+        "tags": ["Stock Transactions"],
+        "summary": "Batalkan transaksi & kembalikan stok (khusus PEMILIK)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "responses": { "200": { "description": "Transaksi dibatalkan" } }
+      }
+    },
+    "/reports/stock": {
+      "get": {
+        "tags": ["Reports"],
+        "summary": "Rekap laporan stok (khusus PEMILIK)",
+        "security": [{ "bearerAuth": [] }],
+        "responses": { "200": { "description": "Data laporan stok" } }
+      }
+    },
+    "/reports/transactions": {
+      "get": {
+        "tags": ["Reports"],
+        "summary": "Rekap laporan transaksi (khusus PEMILIK)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "start_date", "in": "query", "schema": { "type": "string", "format": "date" } },
+          { "name": "end_date", "in": "query", "schema": { "type": "string", "format": "date" } },
+          { "name": "transaction_type", "in": "query", "schema": { "type": "string", "enum": ["IN", "OUT"] } }
+        ],
+        "responses": { "200": { "description": "Data laporan transaksi" } }
+      }
+    },
+    "/reports/export/stock/csv": {
+      "get": {
+        "tags": ["Reports"],
+        "summary": "Unduh laporan stok dalam format CSV (khusus PEMILIK)",
+        "security": [{ "bearerAuth": [] }],
+        "responses": { "200": { "description": "File CSV" } }
+      }
+    },
+    "/reports/export/transactions/csv": {
+      "get": {
+        "tags": ["Reports"],
+        "summary": "Unduh laporan transaksi dalam format CSV (khusus PEMILIK)",
+        "security": [{ "bearerAuth": [] }],
+        "responses": { "200": { "description": "File CSV" } }
+      }
+    },
+    "/reports/export/stock/pdf": {
+      "get": {
+        "tags": ["Reports"],
+        "summary": "Unduh laporan stok dalam format PDF (khusus PEMILIK)",
+        "security": [{ "bearerAuth": [] }],
+        "responses": { "200": { "description": "File PDF" } }
+      }
+    },
+    "/reports/export/transactions/pdf": {
+      "get": {
+        "tags": ["Reports"],
+        "summary": "Unduh laporan transaksi dalam format PDF (khusus PEMILIK)",
+        "security": [{ "bearerAuth": [] }],
+        "responses": { "200": { "description": "File PDF" } }
+      }
+    },
+    "/chatbot/summary": {
+      "get": {
+        "tags": ["Chatbot AI"],
+        "summary": "Ambil ringkasan konteks stok, kategori, supplier, dan transaksi untuk UI Chatbot",
+        "responses": {
+          "200": { "description": "Ringkasan data WarungSync" }
+        }
+      }
+    },
+    "/chatbot/ask": {
+      "post": {
+        "tags": ["Chatbot AI"],
+        "summary": "Tanya asisten AI WarungSync terkait stok, produk, supplier, transaksi, dan rekomendasi restock",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/ChatbotAskRequest" } }
+          }
+        },
+        "responses": {
+          "200": { "description": "Jawaban chatbot beserta metadata sumber (Gemini AI / fallback)" },
+          "400": { "description": "Pesan kosong atau tidak valid" },
+          "500": { "description": "Kesalahan pemrosesan chatbot" }
+        }
+      }
+    }
+  }
+}
