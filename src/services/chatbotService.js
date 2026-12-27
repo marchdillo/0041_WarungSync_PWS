@@ -167,7 +167,7 @@ function buildFallbackReply(message, snapshot) {
 async function askChatbot({ message, history = [] }) {
   const snapshot = await getDatabaseSnapshot(message);
   const apiKey = process.env.GEMINI_API_KEY;
-  const modelName = process.env.GEMINI_MODEL || 'gemini-helium';
+  const modelName = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 
   if (!apiKey) {
     return {

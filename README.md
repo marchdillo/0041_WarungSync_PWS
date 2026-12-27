@@ -112,7 +112,7 @@ Backend REST API untuk manajemen stok, supplier, transaksi UMKM, laporan CSV/PDF
    - `JWT_ACCESS_EXPIRES_IN=15m`
    - `JWT_REFRESH_EXPIRES_IN=7d`
    - `GEMINI_API_KEY=<gemini-api-key>`
-   - `GEMINI_MODEL=gemini-helium`
+   - `GEMINI_MODEL=gemini-3.5-flash-lite`
 4. Setelah deploy selesai, uji endpoint publik:
    - `https://<domain-vercel>/api/health`
    - `https://<domain-vercel>/api-docs`
